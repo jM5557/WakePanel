@@ -1,0 +1,16 @@
+# Gradle / Android build output
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+*.aab
+
+# Tools downloaded by build.sh
+.tools/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store

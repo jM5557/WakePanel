@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- WakePanel adaptive-icon foreground: the 160-unit design scaled into the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.45" android:scaleY="0.45" android:translateX="18" android:translateY="18">
+        <path android:fillColor="#5CE1C0"
+            android:pathData="M39,24h22a15,15 0 0 1 15,15v22a15,15 0 0 1 -15,15h-22a15,15 0 0 1 -15,-15v-22a15,15 0 0 1 15,-15z" />
+        <path android:strokeColor="#0B0E13" android:strokeWidth="4.5" android:strokeLineCap="round"
+            android:fillColor="#00000000" android:pathData="M42.3,42.8 A12,12 0 1,0 57.7,42.8" />
+        <path android:strokeColor="#0B0E13" android:strokeWidth="4.5" android:strokeLineCap="round"
+            android:fillColor="#00000000" android:pathData="M50,36 L50,49" />
+        <path android:fillColor="#1AFFFFFF"
+            android:pathData="M99,24h22a15,15 0 0 1 15,15v22a15,15 0 0 1 -15,15h-22a15,15 0 0 1 -15,-15v-22a15,15 0 0 1 15,-15z" />
+        <path android:fillColor="#1AFFFFFF"
+            android:pathData="M39,84h22a15,15 0 0 1 15,15v22a15,15 0 0 1 -15,15h-22a15,15 0 0 1 -15,-15v-22a15,15 0 0 1 15,-15z" />
+        <path android:fillColor="#29FFFFFF"
+            android:pathData="M99,84h22a15,15 0 0 1 15,15v22a15,15 0 0 1 -15,15h-22a15,15 0 0 1 -15,-15v-22a15,15 0 0 1 15,-15z" />
+    </group>
+</vector>

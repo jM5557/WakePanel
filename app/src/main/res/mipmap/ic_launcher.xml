@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- WakePanel launcher icon (Android 5.1-7.1): rounded square with the power-key grid. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="160" android:viewportHeight="160">
+    <path android:fillColor="#141922"
+        android:pathData="M40,0h80a40,40 0 0 1 40,40v80a40,40 0 0 1 -40,40h-80a40,40 0 0 1 -40,-40v-80a40,40 0 0 1 40,-40z" />
+    <group>
+        <path android:fillColor="#5CE1C0"
+            android:pathData="M39,24h22a15,15 0 0 1 15,15v22a15,15 0 0 1 -15,15h-22a15,15 0 0 1 -15,-15v-22a15,15 0 0 1 15,-15z" />
+        <path android:strokeColor="#0B0E13" android:strokeWidth="4.5" android:strokeLineCap="round"
+            android:fillColor="#00000000" android:pathData="M42.3,42.8 A12,12 0 1,0 57.7,42.8" />
+        <path android:strokeColor="#0B0E13" android:strokeWidth="4.5" android:strokeLineCap="round"
+            android:fillColor="#00000000" android:pathData="M50,36 L50,49" />
+        <path android:fillColor="#1AFFFFFF"
+            android:pathData="M99,24h22a15,15 0 0 1 15,15v22a15,15 0 0 1 -15,15h-22a15,15 0 0 1 -15,-15v-22a15,15 0 0 1 15,-15z" />
+        <path android:fillColor="#1AFFFFFF"
+            android:pathData="M39,84h22a15,15 0 0 1 15,15v22a15,15 0 0 1 -15,15h-22a15,15 0 0 1 -15,-15v-22a15,15 0 0 1 15,-15z" />
+        <path android:fillColor="#29FFFFFF"
+            android:pathData="M99,84h22a15,15 0 0 1 15,15v22a15,15 0 0 1 -15,15h-22a15,15 0 0 1 -15,-15v-22a15,15 0 0 1 15,-15z" />
+    </group>
+</vector>
