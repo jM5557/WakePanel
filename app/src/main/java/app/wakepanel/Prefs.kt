@@ -52,6 +52,20 @@ class Prefs(context: Context) {
     var accentId: String
         get() = get("accentId", "teal")
         set(v) = put("accentId", v)
+    /** Touchpad tab: "tv" or "pc". */
+    var inputTarget: String
+        get() = get("inputTarget", "tv")
+        set(v) = put("inputTarget", v)
+    /** 0 = Remote, 1 = Touchpad. */
+    var lastTab: Int
+        get() = sp.getInt("lastTab", 0)
+        set(v) = sp.edit().putInt("lastTab", v).apply()
+    var touchpadSpeed: Float
+        get() = sp.getFloat("touchpadSpeed", 1.5f)
+        set(v) = sp.edit().putFloat("touchpadSpeed", v).apply()
+    var naturalScroll: Boolean
+        get() = sp.getBoolean("naturalScroll", true)
+        set(v) = sp.edit().putBoolean("naturalScroll", v).apply()
     var keepScreenOn: Boolean
         get() = sp.getBoolean("keepScreenOn", true)
         set(v) = sp.edit().putBoolean("keepScreenOn", v).apply()

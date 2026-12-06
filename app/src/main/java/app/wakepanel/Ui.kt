@@ -90,6 +90,57 @@ fun Context.iconButton(icon: Int, accent: Int, description: String, onClick: () 
     setOnClickListener { onClick() }
 }
 
+/** Material segmented button: one option selected, tinted with the accent. */
+fun Context.segmented(
+    options: List<Pair<String, Int>>,
+    selected: Int,
+    accent: Int,
+    stretch: Boolean,
+    onSelect: (Int) -> Unit,
+): LinearLayout {
+    val pill = dpf(999f)
+    val row = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        background = Ui.rounded(Ui.SURFACE, pill, dp(1), Ui.DIVIDER)
+        setPadding(dp(4), dp(4), dp(4), dp(4))
+    }
+    options.forEachIndexed { i, (label, icon) ->
+        val sel = i == selected
+        val fg = if (sel) accent else Ui.TEXT2
+        val item = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            isClickable = true
+            contentDescription = label
+            setPadding(dp(14), dp(8), dp(16), dp(8))
+            background = Ui.ripple(
+                Ui.rounded(if (sel) Ui.withAlpha(accent, 0.18f) else Color.TRANSPARENT, pill),
+                Ui.withAlpha(accent, 0.25f), pill,
+            )
+            setOnClickListener { if (!sel) onSelect(i) }
+        }
+        if (icon != 0) {
+            item.addView(ImageView(this).apply {
+                setImageResource(icon)
+                setColorFilter(fg)
+            }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(8) })
+        }
+        item.addView(TextView(this).apply {
+            text = label
+            textSize = 14f
+            typeface = Ui.medium
+            setTextColor(fg)
+            maxLines = 1
+        })
+        row.addView(
+            item,
+            if (stretch) LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            else LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT),
+        )
+    }
+    return row
+}
+
 enum class KeyStyle { NORMAL, TONAL, DANGER, FILLED }
 
 /** A keypad key: Material icon and/or label on a rounded surface with ripple. */
@@ -99,42 +150,68 @@ class KeyView(
     icon: Int,
     style: KeyStyle,
     accent: Int,
+    compact: Boolean = false,
 ) : LinearLayout(context) {
+    private var iconView: ImageView? = null
+    private var labelView: TextView? = null
+    private val iconPx: Int
+    private val gapPx = context.dp(8)
+
     init {
-        orientation = VERTICAL
+        // Icon and label sit side by side (Material button style), so short rows never clip them.
+        orientation = HORIZONTAL
         gravity = Gravity.CENTER
         isClickable = true
         isFocusable = true
         contentDescription = label
+        setPadding(context.dp(10), 0, context.dp(10), 0)
         val (fill, fg) = when (style) {
             KeyStyle.NORMAL -> Pair(Ui.SURFACE, Ui.TEXT)
             KeyStyle.TONAL -> Pair(Ui.withAlpha(accent, 0.16f), accent)
             KeyStyle.DANGER -> Pair(Ui.withAlpha(Ui.ERROR, 0.14f), Ui.ERROR)
             KeyStyle.FILLED -> Pair(accent, Ui.ON_ACCENT)
         }
-        val r = context.dpf(18f)
+        val r = context.dpf(if (compact) 14f else 18f)
         val stroke = if (style == KeyStyle.NORMAL) context.dp(1) else 0
         val rippleColor = if (style == KeyStyle.FILLED) Ui.withAlpha(Color.BLACK, 0.22f) else Ui.withAlpha(accent, 0.28f)
         background = Ui.ripple(Ui.rounded(fill, r, stroke, Ui.DIVIDER), rippleColor, r)
 
+        iconPx = context.dp(if (compact) 22 else if (label == null) 32 else 24)
         if (icon != 0) {
-            val size = context.dp(if (label == null) 34 else 26)
-            addView(ImageView(context).apply {
+            iconView = ImageView(context).apply {
                 setImageResource(icon)
                 setColorFilter(fg)
-            }, LayoutParams(size, size))
+            }
+            addView(iconView, LayoutParams(iconPx, iconPx))
         }
         if (label != null) {
-            addView(TextView(context).apply {
+            labelView = TextView(context).apply {
                 text = label
                 setTextColor(fg)
-                textSize = if (icon == 0) 18f else 14f
+                textSize = if (compact) 14f else if (icon == 0) 18f else 16f
                 typeface = Ui.medium
                 gravity = Gravity.CENTER
                 maxLines = 1
+                includeFontPadding = false
                 ellipsize = TextUtils.TruncateAt.END
-                setPadding(context.dp(6), if (icon != 0) context.dp(4) else 0, context.dp(6), 0)
-            })
+                if (icon != 0) setPadding(gapPx, 0, 0, 0)
+            }
+            addView(labelView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    /** Too narrow for icon + label (e.g. four HDMI keys on a phone)? Show the label alone. */
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        val iv = iconView ?: return
+        val lv = labelView ?: return
+        val need = paddingLeft + paddingRight + iconPx + gapPx + lv.paint.measureText(lv.text.toString())
+        val show = w >= need
+        if ((iv.visibility == View.VISIBLE) != show) {
+            post {
+                iv.visibility = if (show) View.VISIBLE else View.GONE
+                lv.setPadding(if (show) gapPx else 0, 0, 0, 0)
+            }
         }
     }
 }

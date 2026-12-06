@@ -1,8 +1,8 @@
 # WakePanel
 
 A full-screen Android keypad that turns an old tablet or phone into a dedicated remote for an
-**LG webOS TV** and a **SteamOS PC**: power, volume, inputs, navigation, and Wake-on-LAN / sleep for
-the PC, all on one screen.
+**LG webOS TV** and a **SteamOS PC**: power, volume, inputs, navigation, Wake-on-LAN / sleep for
+the PC, plus a **touchpad and keyboard** that drive either the TV or the PC.
 
 Built for repurposing old hardware: it runs on **Android 5.1+**, including older Amazon Fire tablets,
 and needs no Google Play Services, no cloud account, and no server. Everything talks directly to your
@@ -22,6 +22,7 @@ devices over your home network.
   - [2. SteamOS PC](#2-steamos-pc)
   - [3. The app](#3-the-app)
 - [Using WakePanel](#using-wakepanel)
+- [Touchpad and keyboard](#touchpad-and-keyboard)
 - [Themes](#themes)
 - [Project structure](#project-structure)
 - [Troubleshooting](#troubleshooting)
@@ -38,12 +39,21 @@ devices over your home network.
 - Volume up/down (hold to repeat) and mute
 - HDMI 1–4 with custom labels (e.g. "PC", "Switch")
 - D-pad, OK, Back, Home, Settings menu, Play, Pause
+- OK doubles as a mini-touchpad for the TV pointer
 - One-tap pairing; the TV's MAC address is detected automatically
 
 **PC (SteamOS, or any Linux with SSH and systemd)**
 - Wake (Wake-on-LAN)
 - Sleep (`systemctl suspend` over SSH, key-based)
 - Live "awake / asleep" status
+
+**Touchpad and keyboard (separate tab)**
+- Switch the target between **TV** and **PC** with one tap
+- One finger moves the pointer, tap clicks, two fingers scroll, two-finger tap right-clicks (PC) or
+  goes Back (TV)
+- Hold **Left** to drag on the PC (select text, move windows)
+- Live typing as you type, plus Esc, Tab, Backspace, Enter and arrow keys
+- Nothing to install on the PC: uses SSH and the PC's built-in Python
 
 **Interface**
 - Material-style dark UI: clock header, status chips, grouped cards, ripple keys, Material icons
@@ -61,6 +71,8 @@ devices over your home network.
 | TV control | LG's local SSAP WebSocket API: `wss://<tv>:3001` (falls back to `ws://<tv>:3000` on older firmware). Buttons go over the TV's pointer-input socket. |
 | PC sleep | SSH (JSch) into the PC and run `sudo -n systemctl suspend` |
 | PC status | TCP connect to the PC's SSH port every 15 seconds |
+| TV pointer and typing | Pointer moves, clicks and scrolls over the pointer-input socket; text through the TV's IME service (`insertText`, `deleteCharacters`, `sendEnterKey`) |
+| PC mouse and keyboard | One SSH session runs a small Python helper (sent with the command, nothing stored on the PC). It creates a virtual mouse and keyboard with `/dev/uinput` and reads one command per line |
 
 The TV pairing key, device addresses, SSH key and theme are stored in the app's private storage on the
 device.
@@ -166,11 +178,18 @@ Do these in **Desktop Mode**, in Konsole.
 ```bash
 passwd                                   # only if you never set a password for "deck"
 sudo systemctl enable --now sshd
-echo 'deck ALL=(ALL) NOPASSWD: /usr/bin/systemctl suspend' | sudo tee /etc/sudoers.d/wakepanel
+echo 'deck ALL=(ALL) NOPASSWD: /usr/bin/systemctl suspend' | sudo tee /etc/sudoers.d/zz-wakepanel
+sudo chmod 440 /etc/sudoers.d/zz-wakepanel
+sudo visudo -c                           # should report "parsed OK"
 ```
 
 The sudoers rule allows exactly one command, `systemctl suspend`, without a password, and nothing
 else.
+
+> **Keep the `zz-` prefix.** sudo reads `/etc/sudoers.d/` in alphabetical order and the *last*
+> matching rule wins. SteamOS ships `/etc/sudoers.d/wheel` (`%wheel ALL=(ALL) ALL`, which requires a
+> password), so a file that sorts before `wheel` gets overridden and sleep fails with
+> "a password is required".
 
 **c. Note the PC's addresses**
 
@@ -222,12 +241,59 @@ Prefer not to type the password into the app? Tap **Copy public key** and add th
 | **Navigate** | Back · ▲ · Settings / ◀ · OK · ▶ / Play · ▼ · Pause (hold arrows to repeat) |
 | **Computer** | Wake · Sleep (asks to confirm) |
 
+**The OK key is also a mini-touchpad for the TV.** Tap it for OK. Drag on it to move the TV's
+pointer, and tap again within a few seconds to click where the pointer is. Drag two fingers to scroll,
+or tap with two fingers for Back. Pointer speed and scroll direction come from
+**Settings › Touchpad**.
+
 The chips at the top show live status:
 - **TV:** Connected (accent), Connecting / Waking (amber), Offline (red)
 - **PC:** Awake (accent), Waking (amber), Asleep (grey)
 
 The app reconnects to the TV automatically when it comes back, and after **On** it keeps retrying
 while the TV boots.
+
+---
+
+## Touchpad and keyboard
+
+Switch to the **Touchpad** tab with the switch under the status chips (in landscape it's in the
+header). Then pick the target, **TV** or **PC**, at the top of the tab.
+
+| Gesture / control | TV | PC |
+|---|---|---|
+| Drag one finger | Move the TV pointer | Move the mouse |
+| Tap | Click | Left-click |
+| Two-finger drag | Scroll | Scroll wheel |
+| Two-finger tap | Back | Right-click |
+| **Left / Click** button | Click | Left button; hold it to drag |
+| **Right / Back** button | Back | Right-click |
+| Text box | Types into the focused text field on the TV | Types on the PC |
+| Special keys | Back, Home, Backspace, Enter, arrows | Esc, Tab, Backspace, Enter, arrows |
+
+**Typing.** Tap the keyboard button (or the text box) and type: each character is sent as you type
+it, and Backspace deletes on the target. **Enter** on the phone's keyboard sends Enter and clears the
+box. The clear (×) button empties the box without deleting anything on the target. On the TV, a text
+field has to be open (e.g. YouTube search) for typed text to appear.
+
+**PC requirements.** The PC part uses the same SSH key as Sleep, so finish the
+[SSH setup](#3-the-app) first. The PC needs `python3` (included in SteamOS) and write access to
+`/dev/uinput` for the `deck` user. On SteamOS that's normally already granted while you're logged
+in, because Steam Input uses it. If the status says *"No access to /dev/uinput"*, run this on the PC
+and reboot:
+
+```bash
+echo 'KERNEL=="uinput", SUBSYSTEM=="misc", MODE="0660", GROUP="input", OPTIONS+="static_node=uinput"' \
+  | sudo tee /etc/udev/rules.d/60-wakepanel-uinput.rules
+sudo usermod -aG input deck
+```
+
+The virtual device appears as **"WakePanel virtual input"** and works in both Gaming Mode and
+Desktop Mode. Typing uses the US keyboard layout. Characters it can't type on that layout are
+skipped.
+
+**Settings › Touchpad** has the pointer speed (0.5×–3.0×) and **Natural scrolling** (on: content
+follows your fingers, like a phone). Turn it off if scrolling feels reversed, on either target.
 
 ---
 
@@ -261,6 +327,8 @@ Changes apply immediately and are remembered. To add your own, edit `Themes.back
         │   ├── MainActivity.kt      # keypad screen, actions, status polling
         │   ├── SettingsActivity.kt  # setup screen, SSH key install/test
         │   ├── LgTv.kt              # LG webOS SSAP client (pairing, requests, buttons)
+        │   ├── Touchpad.kt          # Touchpad tab: gestures, live typing, special keys
+        │   ├── PcInput.kt           # PC virtual mouse/keyboard over SSH (+ the Python helper)
         │   ├── Wol.kt               # Wake-on-LAN sender
         │   ├── Ssh.kt               # SSH key generation and command execution
         │   ├── Prefs.kt             # settings storage
@@ -306,8 +374,18 @@ compatible with old Fire OS versions.
 
 **Sleep fails**
 - *"SSH failed: Auth fail"*: the key isn't installed. Re-enter the password and install it again.
-- *"sudo needs a password"*: the sudoers rule is missing; repeat [setup step 2b](#b-enable-ssh-and-allow-passwordless-suspend).
+- *"a password is required"*: the sudoers rule is missing or is being overridden. It must be in a file that sorts after `wheel`, e.g. `/etc/sudoers.d/zz-wakepanel`; repeat [setup step 2b](#b-enable-ssh-and-allow-passwordless-suspend). Check with `sudo -k; sudo -n -l /usr/bin/systemctl suspend`, which should print the command instead of an error.
 - *"Connection refused"*: `sshd` isn't running: `sudo systemctl enable --now sshd`.
+
+**Touchpad: PC doesn't respond**
+- Check the status line on the Touchpad tab.
+- *"No access to /dev/uinput"*: add the udev rule from [Touchpad and keyboard](#touchpad-and-keyboard) and reboot.
+- *"python3 not found"*: install Python (`sudo pacman -S python` on a non-SteamOS Arch system).
+- *"PC input failed: Auth fail"*: the SSH key isn't installed; see [setup](#3-the-app).
+
+**Touchpad: TV typing does nothing**
+- Open a text field on the TV first (search box, browser address bar). The TV only accepts text while
+  its on-screen keyboard is up.
 
 **Fire tablet goes to the lock screen**
 - Keep "Keep screen on" enabled, and consider disabling the lock screen and lock-screen ads in Fire OS
@@ -325,6 +403,8 @@ compatible with old Fire OS versions.
   access to an unlocked tablet can sleep your PC or control your TV, which is the point of a keypad.
 - The sudoers rule permits only `systemctl suspend`. Clear the SSH password from Settings after
   installing the key.
+- The touchpad helper runs as your normal user (no sudo) and only exists while the Touchpad tab is
+  open with the PC selected. It can send any key or mouse input to the PC, the same as a USB keyboard.
 
 ---
 
@@ -334,6 +414,8 @@ compatible with old Fire OS versions.
   a keystore and add a `signingConfigs.release` block in `app/build.gradle.kts`.
 - **No Gradle wrapper is committed.** `build.sh` downloads Gradle itself, and CI uses
   `gradle/actions/setup-gradle`. Run `gradle wrapper --gradle-version 8.7` once if you want `./gradlew`.
+- PC typing assumes a US keyboard layout. Non-ASCII characters (é, emoji) are skipped.
+- On the TV, pointer scrolling depends on the app; some apps only respond to the arrow keys.
 - Only LG webOS TVs are supported, and PC sleep assumes systemd and a sudoers rule (SteamOS / most Linux).
 - Wake-on-LAN needs the devices on the same broadcast domain; it won't cross VLANs or the internet.
 

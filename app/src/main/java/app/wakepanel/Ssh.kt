@@ -3,6 +3,7 @@ package app.wakepanel
 import com.jcraft.jsch.ChannelExec
 import com.jcraft.jsch.JSch
 import com.jcraft.jsch.KeyPair
+import com.jcraft.jsch.Session
 import java.io.ByteArrayOutputStream
 
 /** Tiny SSH helper (JSch). Call off the main thread. */
@@ -24,7 +25,8 @@ object Ssh {
         return prefs.sshPubKey
     }
 
-    fun exec(prefs: Prefs, command: String, timeoutMs: Long = 8000): Result {
+    /** Connected SSH session to the PC (key first, then password if one is saved). */
+    fun openSession(prefs: Prefs): Session {
         require(prefs.pcIp.isNotBlank()) { "PC IP address is not set" }
         val jsch = JSch()
         if (prefs.sshPrivKey.isNotBlank()) {
@@ -34,7 +36,13 @@ object Ssh {
         session.setConfig("StrictHostKeyChecking", "no")
         session.setConfig("PreferredAuthentications", "publickey,password")
         if (prefs.sshPassword.isNotEmpty()) session.setPassword(prefs.sshPassword)
+        session.setServerAliveInterval(15_000)
         session.connect(6000)
+        return session
+    }
+
+    fun exec(prefs: Prefs, command: String, timeoutMs: Long = 8000): Result {
+        val session = openSession(prefs)
         try {
             val ch = session.openChannel("exec") as ChannelExec
             val out = ByteArrayOutputStream()

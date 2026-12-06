@@ -36,7 +36,7 @@ class LgTv(private val prefs: Prefs, private val onStatus: (String) -> Unit) {
     private var nextId = 1
     private val callbacks = HashMap<String, (JSONObject) -> Unit>()
     private val pendingRequests = ArrayList<Triple<String, JSONObject?, ((JSONObject) -> Unit)?>>()
-    private val pendingButtons = ArrayList<String>()
+    private val pendingInput = ArrayList<String>()
 
     val isConnected: Boolean
         get() = synchronized(this) { registered }
@@ -88,7 +88,7 @@ class LgTv(private val prefs: Prefs, private val onStatus: (String) -> Unit) {
         registered = false
         callbacks.clear()
         pendingRequests.clear()
-        pendingButtons.clear()
+        pendingInput.clear()
     }
 
     private inner class MainListener(private val plain: Boolean) : WebSocketListener() {
@@ -218,16 +218,30 @@ class LgTv(private val prefs: Prefs, private val onStatus: (String) -> Unit) {
     }
 
     /** Send a remote-control button (HOME, BACK, UP, ENTER, VOLUMEUP, MUTE, ...). */
-    fun button(name: String) {
+    fun button(name: String) = input("type:button\nname:$name\n\n", queue = true)
+
+    /** Pointer (the TV's on-screen cursor). Moves and scrolls are dropped while connecting. */
+    fun pointerMove(dx: Int, dy: Int) = input("type:move\ndx:$dx\ndy:$dy\ndown:0\n\n", queue = false)
+    fun pointerClick() = input("type:click\n\n", queue = true)
+    fun pointerScroll(dy: Int) = input("type:scroll\ndx:0\ndy:$dy\n\n", queue = false)
+
+    /** Text into the focused field on the TV (on-screen keyboard open). */
+    fun insertText(text: String) =
+        request("ssap://com.webos.service.ime/insertText", JSONObject().put("text", text).put("replace", 0))
+    fun deleteChars(count: Int) =
+        request("ssap://com.webos.service.ime/deleteCharacters", JSONObject().put("count", count))
+    fun sendEnter() = request("ssap://com.webos.service.ime/sendEnterKey")
+
+    private fun input(msg: String, queue: Boolean) {
         var needConnect = false
         var needInput = false
         synchronized(this) {
             val s = inputWs
             if (s != null && inputReady) {
-                s.send("type:button\nname:$name\n\n")
+                s.send(msg)
                 return
             }
-            if (pendingButtons.size < 10) pendingButtons.add(name)
+            if (queue && pendingInput.size < 10) pendingInput.add(msg)
             if (!registered) needConnect = true else if (inputWs == null) needInput = true
         }
         if (needConnect) connect()
@@ -256,8 +270,8 @@ class LgTv(private val prefs: Prefs, private val onStatus: (String) -> Unit) {
             synchronized(this@LgTv) {
                 if (webSocket !== inputWs) return
                 inputReady = true
-                pendingButtons.forEach { webSocket.send("type:button\nname:$it\n\n") }
-                pendingButtons.clear()
+                pendingInput.forEach { webSocket.send(it) }
+                pendingInput.clear()
             }
         }
 

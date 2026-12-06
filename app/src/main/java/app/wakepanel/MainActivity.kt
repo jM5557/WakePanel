@@ -10,6 +10,7 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -29,6 +30,11 @@ class MainActivity : Activity() {
 
     private lateinit var prefs: Prefs
     private lateinit var tv: LgTv
+    private lateinit var pc: PcInput
+    private var touchpad: TouchpadPanel? = null
+    private var inputStatus = ""
+    private var lastPointerMove = 0L
+    private val okMapper by lazy { PointerMapper(prefs, resources.displayMetrics.density) }
     private var tvChip: StatusChip? = null
     private var pcChip: StatusChip? = null
     private var lastTv = "TV: …"
@@ -42,6 +48,7 @@ class MainActivity : Activity() {
         val icon: Int = 0,
         val style: KeyStyle = KeyStyle.NORMAL,
         val repeat: Boolean = false,
+        val custom: (() -> View)? = null,
         val action: () -> Unit,
     )
 
@@ -49,6 +56,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         tv = LgTv(prefs) { s -> setTvStatus(s) }
+        pc = PcInput(prefs) { s -> inputStatus = s; touchpad?.setStatus(s) }
         if (savedInstanceState == null && !prefs.isConfigured) {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
@@ -65,6 +73,7 @@ class MainActivity : Activity() {
         super.onPause()
         main.removeCallbacks(poller)
         tv.disconnect()
+        pc.stop()
     }
 
     override fun onDestroy() {
@@ -211,7 +220,7 @@ class MainActivity : Activity() {
             ),
             listOf(
                 Key(null, R.drawable.ic_left, repeat = true) { tv.button("LEFT") },
-                Key("OK", style = KeyStyle.FILLED) { tv.button("ENTER") },
+                Key("OK", custom = { okPad() }) { tv.button("ENTER") },
                 Key(null, R.drawable.ic_right, repeat = true) { tv.button("RIGHT") },
             ),
             listOf(
@@ -242,6 +251,7 @@ class MainActivity : Activity() {
             chips.addView(tvChip, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(8) })
             chips.addView(pcChip, LinearLayout.LayoutParams(WRAP, WRAP))
             root.addView(chips)
+            root.addView(tabs(stretch = true), LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(4) })
         }
         setTvStatus(lastTv)
         setPcStatus(lastPc)
@@ -250,12 +260,21 @@ class MainActivity : Activity() {
             orientation = if (land) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             setPadding(0, dp(6), 0, 0)
         }
-        if (land) {
+        if (prefs.lastTab == 1) {
+            val panel = TouchpadPanel(this, prefs, tv, pc, accent, inputStatus) {
+                inputStatus = ""
+                buildUi()
+            }
+            touchpad = panel
+            body.addView(panel.build(land), LinearLayout.LayoutParams(MATCH, MATCH))
+        } else if (land) {
+            touchpad = null
             val left = column(listOf(tvCard to 1, volumeCard to 1, inputsCard to 1, pcCard to 1))
             val right = column(listOf(navCard to 3))
             body.addView(left, LinearLayout.LayoutParams(0, MATCH, 1f).apply { marginEnd = dp(10) })
             body.addView(right, LinearLayout.LayoutParams(0, MATCH, 1f))
         } else {
+            touchpad = null
             listOf(tvCard to 1, volumeCard to 1, inputsCard to 1, navCard to 3, pcCard to 1).forEach { (c, rows) ->
                 body.addView(c, cardParams(rows))
             }
@@ -292,6 +311,7 @@ class MainActivity : Activity() {
         if (land) {
             h.addView(tvChip, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(8) })
             h.addView(pcChip, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(12) })
+            h.addView(tabs(stretch = false), LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(12) })
         }
         val size = dp(46)
         h.addView(iconButton(R.drawable.ic_palette, accent, "Theme") { showThemeDialog() },
@@ -300,6 +320,16 @@ class MainActivity : Activity() {
             startActivity(Intent(this, SettingsActivity::class.java))
         }, LinearLayout.LayoutParams(size, size))
         return h
+    }
+
+    /** Remote / Touchpad switch. */
+    private fun tabs(stretch: Boolean) = segmented(
+        listOf("Remote" to R.drawable.ic_remote, "Touchpad" to R.drawable.ic_mouse),
+        prefs.lastTab, accent, stretch,
+    ) { i ->
+        prefs.lastTab = i
+        if (i == 0) pc.stop()
+        buildUi()
     }
 
     private fun keyCard(title: String, rows: List<List<Key>>): LinearLayout {
@@ -327,6 +357,7 @@ class MainActivity : Activity() {
     }
 
     private fun makeKey(k: Key): View {
+        k.custom?.let { return it() }
         val v = KeyView(this, k.label, k.icon, k.style, accent)
         if (k.repeat) {
             v.setOnTouchListener(RepeatListener(k.action))
@@ -338,6 +369,26 @@ class MainActivity : Activity() {
         }
         return v
     }
+
+    /**
+     * The d-pad's OK key is also a mini-touchpad for the TV: drag moves the TV pointer, two fingers
+     * scroll, tap is OK (or a click right after pointing), two-finger tap is Back.
+     */
+    private fun okPad(): View = TouchpadView(this, "OK", object : TouchpadView.Listener {
+        override fun onMove(dx: Float, dy: Float) = okMapper.move(dx, dy) { x, y ->
+            tv.pointerMove(x, y)
+            lastPointerMove = SystemClock.uptimeMillis()
+        }
+
+        override fun onScroll(dy: Float) = okMapper.scrollSteps(dy) { tv.pointerScroll(it) }
+
+        override fun onTap() {
+            if (SystemClock.uptimeMillis() - lastPointerMove < POINTER_CLICK_WINDOW_MS) tv.pointerClick()
+            else tv.button("ENTER")
+        }
+
+        override fun onTwoFingerTap() = tv.button("BACK")
+    }, fillColor = accent, caption = "drag to point")
 
     private fun showThemeDialog() {
         val d = Dialog(this)
@@ -411,5 +462,7 @@ class MainActivity : Activity() {
     companion object {
         private const val MATCH = LinearLayout.LayoutParams.MATCH_PARENT
         private const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
+        /** A tap this soon after moving the pointer clicks where the pointer is. */
+        private const val POINTER_CLICK_WINDOW_MS = 4000L
     }
 }

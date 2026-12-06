@@ -17,6 +17,7 @@ import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
@@ -41,6 +42,8 @@ class SettingsActivity : Activity() {
     private lateinit var sleepCmd: EditText
     private lateinit var broadcast: EditText
     private lateinit var keepOn: Switch
+    private lateinit var speedBar: SeekBar
+    private lateinit var natural: Switch
     private lateinit var sshResult: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -130,6 +133,46 @@ class SettingsActivity : Activity() {
         }
         pcc.addView(sshResult, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
 
+        // Touchpad
+        val pad = section(col, "Touchpad")
+        val speedLabel = TextView(this).apply {
+            textSize = 12f
+            typeface = Ui.medium
+            setTextColor(Ui.TEXT2)
+            setPadding(dp(4), dp(4), dp(4), dp(6))
+        }
+        pad.addView(speedLabel)
+        speedBar = SeekBar(this).apply {
+            max = 25 // 0.5x … 3.0x in 0.1 steps
+            progress = ((prefs.touchpadSpeed - 0.5f) * 10).toInt().coerceIn(0, 25)
+            if (Build.VERSION.SDK_INT >= 23) {
+                progressTintList = ColorStateList.valueOf(accent)
+                thumbTintList = ColorStateList.valueOf(accent)
+            }
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
+                    speedLabel.text = "Pointer speed: ${"%.1f".format(0.5f + p / 10f)}×"
+                }
+                override fun onStartTrackingTouch(sb: SeekBar) {}
+                override fun onStopTrackingTouch(sb: SeekBar) {}
+            })
+        }
+        speedLabel.text = "Pointer speed: ${"%.1f".format(0.5f + speedBar.progress / 10f)}×"
+        pad.addView(speedBar, LinearLayout.LayoutParams(MATCH, WRAP))
+        natural = Switch(this).apply {
+            text = "Natural scrolling (content follows your fingers)"
+            textSize = 15f
+            setTextColor(Ui.TEXT)
+            isChecked = prefs.naturalScroll
+            if (Build.VERSION.SDK_INT >= 23) {
+                val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+                thumbTintList = ColorStateList(states, intArrayOf(accent, Ui.TEXT2))
+                trackTintList = ColorStateList(states, intArrayOf(Ui.withAlpha(accent, 0.5f), Ui.OUTLINE))
+            }
+            setPadding(dp(4), dp(14), 0, dp(6))
+        }
+        pad.addView(natural, LinearLayout.LayoutParams(MATCH, WRAP))
+
         // Other
         val other = section(col, "Other")
         broadcast = field(other, "Wake-on-LAN broadcast address (optional)", prefs.broadcast, "auto, e.g. 192.168.1.255")
@@ -182,6 +225,8 @@ class SettingsActivity : Activity() {
         prefs.sleepCommand = sleepCmd.text.toString()
         prefs.broadcast = broadcast.text.toString()
         prefs.keepScreenOn = keepOn.isChecked
+        prefs.touchpadSpeed = 0.5f + speedBar.progress / 10f
+        prefs.naturalScroll = natural.isChecked
     }
 
     private fun installKey() {
@@ -214,7 +259,7 @@ class SettingsActivity : Activity() {
                     when {
                         r.output.contains("SLEEP_OK") -> "SSH works and the PC allows sleep. All set."
                         r.output.contains("SLEEP_NOPERM") -> "SSH works, but sudo needs a password for suspend.\nOn the PC run:\n" +
-                            "echo '${prefs.sshUser} ALL=(ALL) NOPASSWD: /usr/bin/systemctl suspend' | sudo tee /etc/sudoers.d/wakepanel"
+                            "echo '${prefs.sshUser} ALL=(ALL) NOPASSWD: /usr/bin/systemctl suspend' | sudo tee /etc/sudoers.d/zz-wakepanel"
                         else -> "Unexpected reply (exit ${r.exit}): ${r.output}"
                     }
                 )
